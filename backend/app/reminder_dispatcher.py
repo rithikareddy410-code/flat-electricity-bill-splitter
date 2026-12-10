@@ -1,4 +1,7 @@
 
+
+import logging
+
 from datetime import date, datetime, timezone
 
 from bson import ObjectId
@@ -7,6 +10,10 @@ from bson.errors import InvalidId
 from .database import database
 from .reminder_service import get_reminder_rule
 from .notification_service import send_email, send_sms
+from .holiday_service import is_public_holiday
+
+
+logger = logging.getLogger(__name__)
 
 
 def send_once(
@@ -62,7 +69,15 @@ def process_bill_reminders(
 ):
     """
     Check a bill's due date and notify unpaid members
-    according to the configured JSON reminder rules.
+    according to configured JSON reminder rules.
+
+    On Indian public holidays:
+    - Email reminders continue.
+    - SMS reminders are skipped.
+
+    If the holiday API fails:
+    - Normal reminder behavior continues.
+    - The API failure is logged.
     """
 
     if today is None:
@@ -70,7 +85,7 @@ def process_bill_reminders(
 
     try:
         bill_object_id = ObjectId(bill_id)
-    except InvalidId:
+    except (InvalidId, TypeError):
         raise ValueError("Invalid bill ID")
 
     bill = database.bills.find_one({
@@ -91,10 +106,39 @@ def process_bill_reminders(
 
     rule = get_reminder_rule(days_until_due)
 
+    # Check public holiday status before sending reminders.
+    # If the API fails, continue with normal reminder behavior.
+    sms_enabled = rule["sms"]
+    holiday_detected = False
+
+    if sms_enabled:
+        try:
+            holiday_info = is_public_holiday(today)
+
+            if holiday_info["is_holiday"]:
+                holiday_detected = True
+                sms_enabled = False
+
+                logger.info(
+                    "Public holiday detected. SMS skipped. "
+                    "bill_id=%s date=%s holiday=%s",
+                    bill_id,
+                    today.isoformat(),
+                    holiday_info.get("name")
+                )
+
+        except Exception:
+            logger.exception(
+                "Holiday API check failed. "
+                "Continuing with normal reminder rules. bill_id=%s",
+                bill_id
+            )
+
     result = {
         "bill_id": bill_id,
         "days_until_due": days_until_due,
         "rule": rule["name"],
+        "holiday_detected": holiday_detected,
         "emails_sent": 0,
         "sms_queued": 0,
         "admin_emails_sent": 0,
@@ -104,7 +148,7 @@ def process_bill_reminders(
 
     if not any([
         rule["email"],
-        rule["sms"],
+        sms_enabled,
         rule["admin_summary_email"]
     ]):
         return result
@@ -147,7 +191,9 @@ def process_bill_reminders(
 
         subject = "Electricity Bill Payment Reminder"
 
+        # Send email reminders.
         if rule["email"]:
+
             if member_email:
                 sent = send_once(
                     bill_id,
@@ -163,10 +209,13 @@ def process_bill_reminders(
 
                 if sent:
                     result["emails_sent"] += 1
+
             else:
                 result["skipped_missing_email"] += 1
 
-        if rule["sms"]:
+        # Queue SMS only when the day is not a public holiday.
+        if sms_enabled:
+
             if phone_number:
                 queued = send_once(
                     bill_id,
@@ -182,9 +231,11 @@ def process_bill_reminders(
 
                 if queued:
                     result["sms_queued"] += 1
+
             else:
                 result["skipped_missing_phone"] += 1
 
+    # Send overdue summary to administrators.
     if rule["admin_summary_email"] and unpaid_members:
 
         admins = database.users.find({

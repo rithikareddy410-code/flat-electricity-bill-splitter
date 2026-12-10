@@ -333,3 +333,53 @@ SMS notifications are currently queued for processing; a real SMS gateway integr
 
 
 Developed as a full-stack software project.
+
+## Assessment Calculation Rules
+
+### Electricity Tariff
+
+- First 100 units: ₹2 per unit.
+- Next 100 units: ₹3.50 per unit.
+- Above 200 units: ₹5.50 per unit.
+- Fixed charge: ₹60.
+
+Example: For 260 units, the calculated bill is ₹940.
+
+### Bill Splitting and Rounding
+
+The bill is divided proportionally according to the number of days each member stayed.
+
+The application uses the Largest Remainder Method:
+- Calculate each member's exact proportional share.
+- Initially assign the whole-rupee portion.
+- Distribute remaining rupees to members with the largest fractional remainders.
+- If remainders are equal, the earlier member in the input list receives priority.
+
+This ensures that all member shares add up exactly to the total bill amount.
+
+## Automated Tests
+
+Run the calculation tests from the project root:
+
+`python -m pytest backend/tests/test_calculations.py -v`
+
+Latest verified result: 9 tests passed.
+
+## Local Services
+
+Run MongoDB, Redis, and Mailpit:
+
+`docker compose up -d`
+
+Mailpit email inbox: http://localhost:8025
+
+## LLM Configuration
+
+The application supports `FAKE_LLM=true` for a predictable local response without requiring a paid LLM service. The LLM is intended to explain bill information, not perform electricity tariff or bill-splitting calculations. All calculations are performed by Python functions.
+
+## Known Limitations
+
+- SMS messages are queued in the MongoDB `sms_outbox` collection; no real SMS gateway is configured.
+- Payment tracking records payment status but does not process actual payments.
+- Cloud deployment and online payment integration are not included.
+
