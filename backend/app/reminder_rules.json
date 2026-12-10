@@ -1,0 +1,37 @@
+
+{
+  "rules": [
+    {
+      "name": "no_reminder",
+      "min_days_until_due": 8,
+      "max_days_until_due": null,
+      "email": false,
+      "sms": false,
+      "admin_summary_email": false
+    },
+    {
+      "name": "email_reminder",
+      "min_days_until_due": 3,
+      "max_days_until_due": 7,
+      "email": true,
+      "sms": false,
+      "admin_summary_email": false
+    },
+    {
+      "name": "email_and_sms",
+      "min_days_until_due": 0,
+      "max_days_until_due": 2,
+      "email": true,
+      "sms": true,
+      "admin_summary_email": false
+    },
+    {
+      "name": "overdue_reminder",
+      "min_days_until_due": null,
+      "max_days_until_due": -1,
+      "email": true,
+      "sms": true,
+      "admin_summary_email": true
+    }
+  ]
+}
